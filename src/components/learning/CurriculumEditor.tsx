@@ -1,10 +1,11 @@
 import type { Role } from "@prisma/client";
 import { db } from "@/lib/db";
+import { RichTextEditor } from "@/components/editor/RichTextEditor";
 import { ActionForm } from "@/components/forms/ActionForm";
 import { addLesson, addModule, deleteLesson, deleteModule, moveLesson, moveModule, renameModule, setLessonStatus, updateLesson } from "@/modules/courses/actions";
 import { isAdminRole } from "@/modules/courses/rules";
 
-const TYPES = [["RICH_TEXT", "Text lesson"], ["VIDEO", "Video (link)"], ["LINK", "Web link"], ["RESOURCE", "Downloadable resource (link)"]] as const;
+const TYPES = [["RICH_TEXT", "Text lesson"], ["VIDEO", "Video (link)"], ["LINK", "Web link"], ["DOCUMENT", "Document or worksheet (link)"]] as const;
 const BADGE: Record<string, string> = { DRAFT: "bg-navy-50 text-navy-800", REVIEW: "bg-sun-100 text-[#5B4300]", PUBLISHED: "bg-teal-50 text-teal-600", ARCHIVED: "bg-coral-100 text-[#7A1F13]" };
 
 function LessonFields({ lesson }: { lesson?: { title: string; type: string; body: string | null; externalUrl: string | null; durationSec: number | null } }) {
@@ -13,7 +14,7 @@ function LessonFields({ lesson }: { lesson?: { title: string; type: string; body
       <div><label className="label">Title</label><input name="title" required maxLength={140} defaultValue={lesson?.title} className="input" /></div>
       <div><label className="label">Type</label>
         <select name="type" defaultValue={lesson?.type ?? "RICH_TEXT"} className="input">{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-      <div><label className="label">Lesson text (for text lessons; optional notes for others)</label><textarea name="body" rows={5} defaultValue={lesson?.body ?? ""} className="input py-3" /></div>
+      <RichTextEditor name="body" label="Lesson text (for text lessons; optional notes for others)" defaultValue={lesson?.body ?? ""} minHeight={140} />
       <div><label className="label">Link (https://, for video, web link and resource lessons)</label><input name="externalUrl" type="url" defaultValue={lesson?.externalUrl ?? ""} className="input" /></div>
       <div><label className="label">Length in minutes (optional)</label><input name="durationMin" type="number" min={0} max={600} defaultValue={lesson?.durationSec ? Math.round(lesson.durationSec / 60) : ""} className="input w-32" /></div>
     </>

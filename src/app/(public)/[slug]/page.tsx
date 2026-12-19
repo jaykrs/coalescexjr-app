@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { safeHref, parseBlocks, type Block } from "@/modules/cms/blocks";
+import { safeHref, parseBlocks, sanitizeRichText, type Block } from "@/modules/cms/blocks";
+import { CourseCard } from "@/components/public/CourseCard";
+import { featuredCourses } from "@/modules/courses/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +43,7 @@ export default async function CmsPage({ params }: { params: Promise<{ slug: stri
   );
 }
 
-function BlockView({ b }: { b: Block }) {
+async function BlockView({ b }: { b: Block }) {
   switch (b.type) {
     case "hero":
       return (
@@ -56,7 +58,7 @@ function BlockView({ b }: { b: Block }) {
       );
     case "richText":
       // HTML was sanitized on save (parseBlocks) and is allowlisted again here via the same function.
-      return <div className="prose-cx space-y-4 text-lg leading-relaxed [&_a]:underline [&_h2]:text-2xl [&_h2]:font-black [&_li]:ml-6 [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: b.html }} />;
+      return <div className="prose-cx space-y-4 text-lg leading-relaxed [&_a]:underline [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_h2]:text-2xl [&_h2]:font-black [&_h3]:text-xl [&_h3]:font-extrabold [&_li]:ml-6 [&_ol]:list-decimal [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: sanitizeRichText(b.html) }} />;
     case "cta":
       return (
         <section className="rounded-3xl bg-navy-800 p-8 text-white">
@@ -66,7 +68,25 @@ function BlockView({ b }: { b: Block }) {
       );
     case "stats":
       return <dl className="grid gap-4 sm:grid-cols-3">{b.items.map((s) => <div key={s.label} className="rounded-2xl bg-teal-50 p-5"><dd className="text-3xl font-black text-navy-800">{s.value}</dd><dt className="text-navy-600">{s.label}</dt></div>)}</dl>;
-    default:
-      return null; // dynamic list blocks (courseGrid, faq, …) are rendered by their dedicated sections
+    case "courseGrid": {
+      const courses = await featuredCourses(b.limit);
+      return courses.length === 0 ? null : <section><h2 className="mb-4 text-2xl font-black text-navy-800">{b.heading}</h2><div className="grid gap-5 md:grid-cols-3">{courses.map((c, i) => <CourseCard key={c.slug} c={c} index={i} />)}</div></section>;
+    }
+    case "instructorGrid": {
+      const people = await db.instructorProfile.findMany({ where: { verified: true }, orderBy: [{ featured: "desc" }, { createdAt: "asc" }], take: b.limit, include: { user: { select: { name: true } } } });
+      return people.length === 0 ? null : <section><h2 className="mb-4 text-2xl font-black text-navy-800">{b.heading}</h2><ul className="grid gap-4 sm:grid-cols-2">{people.map((i) => <li key={i.id} className="card p-5"><Link href={`/instructors/${i.slug}`} className="text-lg font-black">{i.user.name}</Link><p className="text-navy-600">{i.headline}</p></li>)}</ul></section>;
+    }
+    case "testimonials": {
+      const items = await db.testimonial.findMany({ where: { published: true, consentGiven: true }, take: 6 });
+      return items.length === 0 ? null : <section><h2 className="mb-4 text-2xl font-black text-navy-800">{b.heading}</h2><div className="grid gap-4 sm:grid-cols-2">{items.map((t) => <figure key={t.id} className="card p-5"><blockquote>{t.quote}</blockquote><figcaption className="mt-2 font-bold">{t.parentName}</figcaption></figure>)}</div></section>;
+    }
+    case "faq": {
+      const items = await db.faq.findMany({ where: { published: true }, orderBy: { position: "asc" }, take: 30 });
+      return items.length === 0 ? null : <section><h2 className="mb-4 text-2xl font-black text-navy-800">{b.heading}</h2><div className="space-y-3">{items.map((f) => <details key={f.id} className="card p-4"><summary className="cursor-pointer font-extrabold">{f.question}</summary><p className="mt-2">{f.answer}</p></details>)}</div></section>;
+    }
+    case "eventList": {
+      const items = await db.event.findMany({ where: { status: "PUBLISHED", startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 6 });
+      return items.length === 0 ? null : <section><h2 className="mb-4 text-2xl font-black text-navy-800">{b.heading}</h2><ul className="space-y-3">{items.map((e) => <li key={e.id} className="card p-4"><Link href={`/events/${e.slug}`} className="font-black">{e.title}</Link> <span className="text-navy-600">· {e.startsAt.toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: e.timezone })}</span></li>)}</ul></section>;
+    }
   }
 }

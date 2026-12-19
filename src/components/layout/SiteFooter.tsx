@@ -3,7 +3,7 @@ import { CookieSettingsButton } from "@/components/consent/CookieBanner";
 
 const COLS = [
   { title: "Learn", links: [["/courses", "Courses"], ["/programs/coding", "Programs"], ["/events", "Events"]] },
-  { title: "Company", links: [["/about", "About"], ["/blogs", "Blog"], ["/contact", "Contact"], ["/faq", "FAQ"]] },
+  { title: "Company", links: [["/about", "About"], ["/blogs", "Blog"], ["/contact", "Contact"], ["/faq", "FAQ"], ["/site-map", "Site map"]] },
   { title: "Legal", links: [["/privacy-policy", "Privacy policy"], ["/terms", "Terms"], ["/refund-policy", "Refund policy"], ["/cookie-policy", "Cookie policy"]] },
 ];
 

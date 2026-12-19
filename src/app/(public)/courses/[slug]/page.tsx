@@ -1,3 +1,4 @@
+import { toRichHtml } from "@/modules/cms/blocks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -53,7 +54,7 @@ export default async function CourseDetail({ params }: { params: Promise<{ slug:
             <p className="text-xl text-navy-600">{c.summary}</p>
             <p className="font-bold text-navy-600">Ages {c.minAge} to {c.maxAge} · {c.level.toLowerCase()} · {c.durationWeeks} weeks · {c.deliveryMode.replace("_", " ").toLowerCase()}</p>
           </header>
-          <section><h2 className="text-2xl font-black text-navy-800">About this course</h2><p className="mt-2 whitespace-pre-line text-lg leading-relaxed">{c.description}</p></section>
+          <section><h2 className="text-2xl font-black text-navy-800">About this course</h2><div className="mt-2 space-y-3 text-lg leading-relaxed [&_a]:underline [&_h2]:text-xl [&_h2]:font-black [&_h3]:font-extrabold [&_li]:ml-6 [&_ol]:list-decimal [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: toRichHtml(c.description) }} /></section>
           {c.outcomes.length > 0 && <section><h2 className="text-2xl font-black text-navy-800">What your child will learn</h2><ul className="mt-2 list-disc space-y-1 pl-6 text-lg">{c.outcomes.map((o) => <li key={o}>{o}</li>)}</ul></section>}
           {c.prerequisites.length > 0 && <section><h2 className="text-2xl font-black text-navy-800">Before you start</h2><ul className="mt-2 list-disc space-y-1 pl-6 text-lg">{c.prerequisites.map((o) => <li key={o}>{o}</li>)}</ul></section>}
           {c.modules.length > 0 && (

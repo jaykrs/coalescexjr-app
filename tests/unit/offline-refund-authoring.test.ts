@@ -117,3 +117,26 @@ describe("invoice rules", () => {
   });
   it("keeps PDF text encodable", () => { expect(pdfSafe("Asha\nदेवी")).toBe("Asha ????"); });
 });
+
+import { htmlToText, sanitizeRichText, toRichHtml } from "@/modules/cms/blocks";
+import { slugProblem } from "@/modules/cms/slugs";
+
+describe("cms and rich text", () => {
+  it("accepts good slugs and rejects reserved or malformed ones", () => {
+    expect(slugProblem("about-us")).toBeNull();
+    for (const bad of ["Admin", "about us", "-x", "x-", "a--b", "courses", "api", "site-map", "sitemap.xml", ""]) expect(slugProblem(bad), bad).not.toBeNull();
+  });
+  it("keeps editor formatting but strips scripts, handlers and unsafe links", () => {
+    const out = sanitizeRichText('<h2>Hi</h2><p><strong>a</strong> <u>b</u> <s>c</s> <code>d</code></p><hr><script>alert(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)" onclick="x()">bad</a><a href="https://example.test">ok</a>');
+    expect(out).toContain("<h2>Hi</h2>"); expect(out).toContain("<u>b</u>"); expect(out).toContain("<hr />");
+    expect(out).not.toMatch(/script|onerror|onclick|javascript:|<img/i);
+    expect(out).toContain('href="https://example.test"'); expect(out).toContain('rel="noopener noreferrer"');
+  });
+  it("treats an editor with only empty tags as empty", () => {
+    expect(htmlToText("<p></p>")).toBe(""); expect(htmlToText("<p>Hello&nbsp;<strong>world</strong></p>")).toBe("Hello world");
+  });
+  it("shows older plain-text descriptions as escaped paragraphs and passes real HTML through sanitized", () => {
+    expect(toRichHtml("Line one\nline two\n\n2 < 3 & 5 > 4")).toBe("<p>Line one<br>line two</p><p>2 &lt; 3 &amp; 5 &gt; 4</p>");
+    expect(toRichHtml("<p>Hi</p><script>x</script>")).toBe("<p>Hi</p>");
+  });
+});

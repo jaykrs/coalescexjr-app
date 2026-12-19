@@ -8,7 +8,7 @@ import { fmtDateTime } from "@/lib/format";
 import { ActionForm } from "@/components/forms/ActionForm";
 import { CourseDetailsFields } from "@/components/learning/CourseDetailsFields";
 import { CurriculumEditor } from "@/components/learning/CurriculumEditor";
-import { assignInstructor, createCohort, setCourseStatus, updateCourse } from "@/modules/courses/actions";
+import { assignInstructor, createCohort, deleteCourse, setCourseStatus, updateCourse } from "@/modules/courses/actions";
 import { publishBlockers } from "@/modules/courses/rules";
 
 export default async function EditCourse({ params }: { params: Promise<{ id: string }> }) {
@@ -105,6 +105,15 @@ export default async function EditCourse({ params }: { params: Promise<{ id: str
         <ActionForm action={updateCourse} submitLabel="Save details">
           <input type="hidden" name="courseId" value={course.id} />
           <CourseDetailsFields subjects={subjects} grades={grades} course={{ ...course, price: course.price.toString(), gradeIds: course.grades.map((g) => g.gradeId) }} />
+        </ActionForm>
+      </section>
+
+      <section className="max-w-3xl rounded-2xl border-2 border-[#F2C4BE] bg-white p-6" aria-labelledby="danger">
+        <h2 id="danger" className="text-xl font-black text-[#B42318]">Delete this course</h2>
+        <p className="mb-3 text-navy-600">Only possible while nobody has enrolled or ordered it. Otherwise archive it to hide it from the website.</p>
+        <ActionForm action={deleteCourse} submitLabel="Delete course" className="space-y-3">
+          <input type="hidden" name="courseId" value={course.id} />
+          <label className="flex items-center gap-2"><input type="checkbox" name="confirm" className="h-5 w-5" /> Yes, delete this course permanently</label>
         </ActionForm>
       </section>
     </>

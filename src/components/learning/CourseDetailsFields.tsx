@@ -1,3 +1,5 @@
+import { RichTextEditor } from "@/components/editor/RichTextEditor";
+import { toRichHtml } from "@/modules/cms/blocks";
 type Opt = { id: string; name: string };
 type Course = {
   title: string; slug: string; subjectId: string; level: string; deliveryMode: string; minAge: number; maxAge: number; durationWeeks: number;
@@ -23,7 +25,7 @@ export function CourseDetailsFields({ subjects, grades, course }: { subjects: Op
       <fieldset><legend className="label">Grades</legend>
         <div className="flex flex-wrap gap-4">{grades.map((g) => <label key={g.id} className="flex items-center gap-2"><input type="checkbox" name="gradeIds" value={g.id} defaultChecked={course?.gradeIds.includes(g.id)} className="h-5 w-5" /> {g.name}</label>)}</div></fieldset>
       <div><label className="label" htmlFor="summary">Summary (shown on cards)</label><input id="summary" name="summary" required maxLength={300} defaultValue={course?.summary} className="input" /></div>
-      <div><label className="label" htmlFor="description">Description</label><textarea id="description" name="description" required rows={6} maxLength={8000} defaultValue={course?.description} className="input py-3" /></div>
+      <RichTextEditor name="description" label="Description (shown on the course page)" defaultValue={course ? toRichHtml(course.description) : ""} minHeight={220} />
       <div><label className="label" htmlFor="outcomes">What children will learn (one per line)</label><textarea id="outcomes" name="outcomes" rows={4} defaultValue={course?.outcomes.join("\n")} className="input py-3" /></div>
       <div><label className="label" htmlFor="prerequisites">Before they start (one per line)</label><textarea id="prerequisites" name="prerequisites" rows={3} defaultValue={course?.prerequisites.join("\n")} className="input py-3" /></div>
     </>

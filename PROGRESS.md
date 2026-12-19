@@ -45,3 +45,12 @@ Known gaps and decisions:
 - Instructors cannot edit published lessons; admins publish.
 - Reordering uses up/down buttons (no drag and drop). No file upload or video hosting for lessons (https links only). No quizzes. No CMS visual editor.
 - Mockup boards for Courses, Course detail and Book demo were never produced. The logo is an original mark, not the CoalesceX logo.
+
+## Phase 3 (page and course editing, sitemap)
+- Rich text editor (Tiptap) for CMS page text, course descriptions and lesson text. Output is sanitized again on the server. Toolbar is keyboard and screen-reader labelled.
+- CMS pages: create, edit, delete (with confirmation), archive, noindex, SEO fields, section editor (banner, text, course list, instructor list, testimonials, questions, events, call to action, numbers) with reorder, last 10 versions with restore. Previously a page could only be re-saved by retyping its slug, and doing so replaced every section with one text block: that is fixed. Reserved addresses (courses, api, admin...) are refused.
+- Courses: description and lesson text use the editor; older plain-text descriptions still display correctly; admins can delete a course only if nobody enrolled or ordered it (otherwise archive).
+- Fixed: lesson type "RESOURCE" did not exist in the database enum (saving one would have failed). It is now "DOCUMENT". Link `rel="noopener noreferrer"` was being stripped by the sanitizer.
+- Sitemap: `/sitemap.xml` (priorities, change frequencies, last-modified; excludes noindex, drafts, empty subjects/grades) and a visitor-facing `/site-map` page, both fed by one function. Linked from the footer and robots.txt.
+- Verified: type check, lint, `next build`, 46 unit tests, and the editor itself in a real browser (typing, bold, headings, lists, add/move sections, form value). NOT verified: saving, deleting or restoring against a database (none available), and the sitemap output with real data.
+- Not built: image upload inside the editor, drag-and-drop section ordering (buttons instead), scheduled publishing in the editor.

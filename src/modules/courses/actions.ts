@@ -9,7 +9,7 @@ import { audit } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/permissions";
 import { canAuthorCourse } from "@/modules/access";
-import { sanitizeRichText } from "@/modules/cms/blocks";
+import { htmlToText, sanitizeRichText } from "@/modules/cms/blocks";
 import type { ActionResult } from "@/modules/learning/actions";
 import { notifyRoles } from "@/modules/notifications/notify";
 import { T } from "@/modules/notifications/templates";
@@ -34,6 +34,7 @@ function refresh(courseId: string) {
   revalidatePath(`/admin/courses/${courseId}`);
   revalidatePath(`/instructor/courses/${courseId}`);
   revalidatePath("/courses", "layout");
+  revalidatePath("/sitemap.xml");
 }
 
 // ───────── Course (admin) ─────────
@@ -49,7 +50,7 @@ const courseSchema = z.object({
   durationWeeks: z.coerce.number().int().min(1).max(104),
   price: z.string().trim().regex(/^\d{1,8}(\.\d{1,2})?$/, "Price like 4999 or 4999.50"),
   summary: z.string().trim().min(10, "Add a short summary (at least 10 characters).").max(300),
-  description: z.string().trim().min(10, "Add a description.").max(8000),
+  description: z.string().max(20000, "The description is too long."),
   outcomes: z.string().max(3000).default(""),
   prerequisites: z.string().max(2000).default(""),
   gradeIds: z.array(uuid).default([]),
@@ -64,7 +65,8 @@ export async function createCourse(_: ActionResult | null, fd: FormData): Promis
   if (!admin) return fail("Only administrators can create courses.");
   const p = parseCourse(fd);
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Please check the form.");
-  const d = p.data;
+  const d = { ...p.data, description: sanitizeRichText(p.data.description) };
+  if (htmlToText(d.description).length < 10) return fail("Add a description (at least a sentence).");
   if (d.maxAge < d.minAge) return fail("Maximum age must not be below minimum age.");
   const slug = slugify(d.slug || d.title);
   if (!slug) return fail("Could not make a URL from that title.");
@@ -91,7 +93,8 @@ export async function updateCourse(_: ActionResult | null, fd: FormData): Promis
   const courseId = uuid.safeParse(fd.get("courseId"));
   const p = parseCourse(fd);
   if (!courseId.success || !p.success) return fail(p.success ? "Invalid course." : p.error.issues[0]?.message ?? "Please check the form.");
-  const d = p.data;
+  const d = { ...p.data, description: sanitizeRichText(p.data.description) };
+  if (htmlToText(d.description).length < 10) return fail("Add a description (at least a sentence).");
   if (d.maxAge < d.minAge) return fail("Maximum age must not be below minimum age.");
   // Slug is fixed after creation so published links never break.
   await db.$transaction([
@@ -109,6 +112,37 @@ export async function updateCourse(_: ActionResult | null, fd: FormData): Promis
   await audit(admin.id, "course.update", "Course", courseId.data);
   refresh(courseId.data);
   return { ok: true, message: "Course details saved." };
+}
+
+/** Deletes a course only if nobody has enrolled or ordered it. Otherwise it must be archived, so families keep their records. */
+export async function deleteCourse(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const admin = await adminFor("courses:manage");
+  if (!admin) return fail("Only administrators can delete courses.");
+  const id = uuid.safeParse(fd.get("courseId"));
+  if (!id.success) return fail("Invalid course.");
+  if (fd.get("confirm") !== "on") return fail("Tick the box to confirm you want to delete this course.");
+  const course = await db.course.findUnique({ where: { id: id.data }, select: { id: true, slug: true } });
+  if (!course) return fail("That course was already deleted.");
+  const [enrollments, orders] = await Promise.all([db.enrollment.count({ where: { cohort: { courseId: id.data } } }), db.orderItem.count({ where: { cohort: { courseId: id.data } } })]);
+  if (enrollments > 0 || orders > 0) return fail("Students have enrolled or ordered this course, so it cannot be deleted. Archive it instead to hide it from the website.");
+  try {
+    await db.$transaction([
+      db.assignment.deleteMany({ where: { cohort: { courseId: id.data } } }),
+      db.liveSession.deleteMany({ where: { cohort: { courseId: id.data } } }),
+      db.cohortInstructor.deleteMany({ where: { cohort: { courseId: id.data } } }),
+      db.cohort.deleteMany({ where: { courseId: id.data } }),
+      db.courseGrade.deleteMany({ where: { courseId: id.data } }),
+      db.courseInstructor.deleteMany({ where: { courseId: id.data } }),
+      db.course.delete({ where: { id: id.data } }), // modules and lessons are removed with it
+    ]);
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") return fail("This course still has linked records (for example attendance or messages), so it cannot be deleted. Archive it instead.");
+    throw e;
+  }
+  await audit(admin.id, "course.delete", "Course", course.id);
+  revalidatePath("/courses", "layout");
+  revalidatePath("/sitemap.xml");
+  redirect("/admin/courses?deleted=1");
 }
 
 export async function setCourseStatus(_: ActionResult | null, fd: FormData): Promise<ActionResult> {
@@ -276,7 +310,7 @@ export async function deleteModule(_: ActionResult | null, fd: FormData): Promis
 
 const lessonSchema = z.object({
   title: z.string().trim().min(1, "Give the lesson a title.").max(140),
-  type: z.enum(["RICH_TEXT", "LINK", "VIDEO", "RESOURCE"]),
+  type: z.enum(["RICH_TEXT", "LINK", "VIDEO", "DOCUMENT"]),
   body: z.string().max(20000).optional(),
   externalUrl: z.string().trim().max(500).optional(),
   durationMin: z.coerce.number().int().min(0).max(600).optional().or(z.literal("").transform(() => undefined)),
