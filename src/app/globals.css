@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --c-navy-50: 244 246 255;
+  --c-navy-600: 61 67 112;
+  --c-navy-800: 30 42 120;
+  --c-navy-900: 18 25 90;
+  --c-teal-50: 230 247 245;
+  --c-teal-500: 20 184 166;
+  --c-teal-600: 15 118 110;
+  --c-sun-100: 255 244 204;
+  --c-sun-400: 255 200 61;
+  --c-coral-100: 255 229 224;
+  --c-coral-500: 255 122 107;
+  --c-surface: 255 255 255;
+  --c-ink: 27 31 59;
+  --font-sans: "Nunito";
+}
+/* Dark mode: define the same tokens under [data-theme="dark"] later. */
+
+html { scroll-behavior: smooth; }
+body { @apply bg-surface text-ink antialiased; font-family: "Nunito", system-ui, sans-serif; }
+:focus-visible { outline: 3px solid rgb(var(--c-navy-800)); outline-offset: 3px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+@layer components {
+  .btn { @apply inline-flex min-h-[48px] items-center justify-center rounded-full px-6 font-extrabold no-underline transition-colors; }
+  .btn-primary { @apply btn bg-navy-800 text-white hover:bg-navy-900; }
+  .btn-outline { @apply btn border-2 border-navy-800 bg-white text-navy-800 hover:bg-navy-50; }
+  .btn-sun { @apply btn bg-sun-400 text-navy-800 hover:brightness-95; }
+  .card { @apply rounded-2xl border-2 border-[#E3E6F5] bg-white; }
+  .chip { @apply inline-flex min-h-[48px] items-center rounded-full border-2 border-[#D5DAF5] bg-navy-50 px-5 font-extrabold text-navy-800; }
+  .input { @apply min-h-[48px] w-full rounded-xl border-2 border-[#C9CFEE] bg-white px-4 text-base text-ink; }
+  .label { @apply mb-1 block text-sm font-extrabold text-navy-800; }
+  .container-x { @apply mx-auto w-full max-w-[1200px] px-5 sm:px-8; }
+}

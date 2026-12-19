@@ -1,0 +1,853 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────── Enums ─────────
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  CONTENT_EDITOR
+  INSTRUCTOR
+  STUDENT
+  PARENT
+  SUPPORT
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum PublishStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+enum DeliveryMode {
+  LIVE_ONLINE
+  RECORDED
+  HYBRID
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum EnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  WAITLISTED
+}
+
+enum LessonType {
+  VIDEO
+  PDF
+  IMAGE
+  DOCUMENT
+  SLIDES
+  LINK
+  RICH_TEXT
+  QUIZ
+  RESOURCE
+}
+
+enum SessionStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  OPEN
+  CLOSED
+  GRADING
+  GRADED
+  RELEASED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  RETURNED
+  GRADED
+}
+
+enum OrderStatus {
+  CREATED
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  AWAITING_CONFIRMATION
+  SUCCESS
+  FAILED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentMethod {
+  PAYU
+  UPI
+  BANK_TRANSFER
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSED
+  FAILED
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  DEMO_SCHEDULED
+  CONVERTED
+  LOST
+}
+
+enum UploadStatus {
+  PENDING
+  READY
+  FAILED
+  QUARANTINED
+}
+
+enum FileVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+// ───────── Identity ─────────
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  phone        String?
+  name         String
+  passwordHash String?
+  role         Role
+  status       UserStatus @default(ACTIVE)
+  timezone     String     @default("Asia/Kolkata")
+  emailNotifications Boolean @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sessions          Session[]
+  passwordResets    PasswordReset[]
+  parentProfile     ParentProfile?
+  studentProfile    StudentProfile?
+  instructorProfile InstructorProfile?
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+
+  @@index([role, status])
+  @@index([phone])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ParentProfile {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @unique @db.Uuid
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  children  ParentStudent[]
+  orders    Order[]
+}
+
+model StudentProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @unique @db.Uuid
+  displayName    String
+  gradeLevelId   String?  @db.Uuid
+  birthYear      Int?
+  consentGivenAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user        User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  gradeLevel  GradeLevel?            @relation(fields: [gradeLevelId], references: [id])
+  parents     ParentStudent[]
+  enrollments Enrollment[]
+  attendance  SessionAttendance[]
+  submissions AssignmentSubmission[]
+  progress    LessonProgress[]
+}
+
+model ParentStudent {
+  parentId     String         @db.Uuid
+  studentId    String         @db.Uuid
+  relationship String         @default("PARENT")
+  createdAt    DateTime       @default(now())
+  parent       ParentProfile  @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, studentId])
+  @@index([studentId])
+}
+
+model InstructorProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  slug      String   @unique
+  headline  String
+  bio       String
+  expertise String[]
+  verified  Boolean  @default(false)
+  featured  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courses CourseInstructor[]
+  cohorts CohortInstructor[]
+  sessions LiveSession[]
+}
+
+// ───────── Catalogue ─────────
+model Subject {
+  id      String   @id @default(uuid()) @db.Uuid
+  slug    String   @unique
+  name    String
+  summary String?
+  courses Course[]
+}
+
+model GradeLevel {
+  id        String           @id @default(uuid()) @db.Uuid
+  slug      String           @unique
+  name      String
+  sortOrder Int              @default(0)
+  courses   CourseGrade[]
+  students  StudentProfile[]
+}
+
+model Course {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  summary        String
+  description    String
+  outcomes       String[]
+  prerequisites  String[]
+  subjectId      String        @db.Uuid
+  level          CourseLevel   @default(BEGINNER)
+  deliveryMode   DeliveryMode  @default(LIVE_ONLINE)
+  minAge         Int
+  maxAge         Int
+  durationWeeks  Int
+  price          Decimal       @db.Decimal(12, 2)
+  currency       String        @default("INR")
+  status         PublishStatus @default(DRAFT)
+  featured       Boolean       @default(false)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  subject     Subject            @relation(fields: [subjectId], references: [id])
+  grades      CourseGrade[]
+  instructors CourseInstructor[]
+  modules     CourseModule[]
+  cohorts     Cohort[]
+
+  @@index([status, featured])
+  @@index([subjectId])
+}
+
+model CourseGrade {
+  courseId String     @db.Uuid
+  gradeId  String     @db.Uuid
+  course   Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  grade    GradeLevel @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, gradeId])
+}
+
+model CourseInstructor {
+  courseId     String            @db.Uuid
+  instructorId String            @db.Uuid
+  course       Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructor   InstructorProfile @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, instructorId])
+}
+
+model CourseModule {
+  id        String        @id @default(uuid()) @db.Uuid
+  courseId  String        @db.Uuid
+  title     String
+  position  Int
+  status    PublishStatus @default(DRAFT)
+  course    Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+
+  @@unique([courseId, position])
+}
+
+model Lesson {
+  id         String         @id @default(uuid()) @db.Uuid
+  moduleId   String         @db.Uuid
+  title      String
+  type       LessonType
+  position   Int
+  body       String?
+  externalUrl String?
+  mediaId    String?        @db.Uuid
+  durationSec Int?
+  status     PublishStatus  @default(DRAFT)
+  module     CourseModule   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  media      MediaAsset?    @relation(fields: [mediaId], references: [id])
+  progress   LessonProgress[]
+
+  @@unique([moduleId, position])
+}
+
+model LessonProgress {
+  studentId   String         @db.Uuid
+  lessonId    String         @db.Uuid
+  positionSec Int            @default(0)
+  completedAt DateTime?
+  updatedAt   DateTime       @updatedAt
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, lessonId])
+}
+
+// ───────── Cohorts & enrollment ─────────
+model Cohort {
+  id          String    @id @default(uuid()) @db.Uuid
+  courseId    String    @db.Uuid
+  name        String
+  startsOn    DateTime
+  endsOn      DateTime?
+  capacity    Int
+  enrollOpens DateTime?
+  enrollCloses DateTime?
+  timezone    String    @default("Asia/Kolkata")
+  createdAt   DateTime  @default(now())
+
+  course      Course             @relation(fields: [courseId], references: [id])
+  instructors CohortInstructor[]
+  enrollments Enrollment[]
+  sessions    LiveSession[]
+  assignments Assignment[]
+  orderItems  OrderItem[]
+
+  @@index([courseId, startsOn])
+}
+
+model CohortInstructor {
+  cohortId     String            @db.Uuid
+  instructorId String            @db.Uuid
+  cohort       Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  instructor   InstructorProfile @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@id([cohortId, instructorId])
+}
+
+model Enrollment {
+  id        String           @id @default(uuid()) @db.Uuid
+  studentId String           @db.Uuid
+  cohortId  String           @db.Uuid
+  status    EnrollmentStatus @default(PENDING_PAYMENT)
+  accessStartsAt DateTime?
+  accessEndsAt   DateTime?
+  createdAt DateTime         @default(now())
+  student   StudentProfile   @relation(fields: [studentId], references: [id])
+  cohort    Cohort           @relation(fields: [cohortId], references: [id])
+
+  @@unique([studentId, cohortId])
+  @@index([cohortId, status])
+}
+
+// ───────── Live sessions ─────────
+model LiveSession {
+  id             String        @id @default(uuid()) @db.Uuid
+  cohortId       String        @db.Uuid
+  instructorId   String        @db.Uuid
+  title          String
+  startsAt       DateTime
+  endsAt         DateTime
+  timezone       String        @default("Asia/Kolkata")
+  status         SessionStatus @default(SCHEDULED)
+  provider       String        @default("manual")
+  externalId     String?
+  joinUrl        String?
+  hostUrl        String?
+  joinWindowMins Int           @default(10)
+  notes          String?
+  recordingUrl   String?
+  cohort         Cohort              @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  instructor     InstructorProfile   @relation(fields: [instructorId], references: [id])
+  attendance     SessionAttendance[]
+
+  @@index([cohortId, startsAt])
+  @@index([instructorId, startsAt, endsAt])
+}
+
+model SessionAttendance {
+  sessionId String           @db.Uuid
+  studentId String           @db.Uuid
+  status    AttendanceStatus
+  markedAt  DateTime         @default(now())
+  session   LiveSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student   StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, studentId])
+}
+
+// ───────── Assignments & grades ─────────
+model Assignment {
+  id           String           @id @default(uuid()) @db.Uuid
+  cohortId     String           @db.Uuid
+  title        String
+  instructions String
+  dueAt        DateTime
+  maxMarks     Decimal          @db.Decimal(6, 2)
+  weight       Decimal          @default(1) @db.Decimal(6, 2)
+  status       AssignmentStatus @default(DRAFT)
+  allowLate    Boolean          @default(false)
+  allowResubmit Boolean         @default(false)
+  allowedMime  String[]
+  maxFileMb    Int              @default(10)
+  createdAt    DateTime         @default(now())
+  cohort       Cohort           @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  submissions  AssignmentSubmission[]
+
+  @@index([cohortId, status])
+  @@index([dueAt])
+}
+
+model AssignmentSubmission {
+  id           String           @id @default(uuid()) @db.Uuid
+  assignmentId String           @db.Uuid
+  studentId    String           @db.Uuid
+  version      Int              @default(1)
+  text         String?
+  status       SubmissionStatus @default(SUBMITTED)
+  submittedAt  DateTime         @default(now())
+  assignment   Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  files        SubmissionFile[]
+  grade        Grade?
+
+  @@unique([assignmentId, studentId, version])
+  @@index([studentId])
+}
+
+model SubmissionFile {
+  id           String               @id @default(uuid()) @db.Uuid
+  submissionId String               @db.Uuid
+  mediaId      String               @db.Uuid
+  submission   AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  media        MediaAsset           @relation(fields: [mediaId], references: [id])
+}
+
+model Grade {
+  id           String               @id @default(uuid()) @db.Uuid
+  submissionId String               @unique @db.Uuid
+  marks        Decimal              @db.Decimal(6, 2)
+  feedback     String?
+  rubric       Json?
+  graderId     String               @db.Uuid
+  gradedAt     DateTime             @default(now())
+  releasedAt   DateTime?
+  submission   AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  history      GradeHistory[]
+}
+
+model GradeHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  gradeId   String   @db.Uuid
+  oldMarks  Decimal  @db.Decimal(6, 2)
+  newMarks  Decimal  @db.Decimal(6, 2)
+  changedBy String   @db.Uuid
+  changedAt DateTime @default(now())
+  grade     Grade    @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+}
+
+// ───────── Commerce ─────────
+model Coupon {
+  id         String    @id @default(uuid()) @db.Uuid
+  code       String    @unique
+  percentOff Int?
+  amountOff  Decimal?  @db.Decimal(12, 2)
+  maxUses    Int?
+  usedCount  Int       @default(0)
+  expiresAt  DateTime?
+  active     Boolean   @default(true)
+  orders     Order[]
+}
+
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  reference   String      @unique
+  parentId    String      @db.Uuid
+  status      OrderStatus @default(CREATED)
+  currency    String      @default("INR")
+  subtotal    Decimal     @db.Decimal(12, 2)
+  discount    Decimal     @default(0) @db.Decimal(12, 2)
+  total       Decimal     @db.Decimal(12, 2)
+  couponId    String?     @db.Uuid
+  createdAt   DateTime    @default(now())
+  paidAt      DateTime?
+  parent      ParentProfile @relation(fields: [parentId], references: [id])
+  coupon      Coupon?     @relation(fields: [couponId], references: [id])
+  items       OrderItem[]
+  payments    Payment[]
+  invoice     Invoice?
+  refunds     Refund[]
+
+  @@index([parentId, status])
+}
+
+model OrderItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  orderId   String  @db.Uuid
+  cohortId  String  @db.Uuid
+  studentId String  @db.Uuid
+  unitPrice Decimal @db.Decimal(12, 2)
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cohort    Cohort  @relation(fields: [cohortId], references: [id])
+
+  @@unique([orderId, cohortId, studentId])
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.Uuid
+  orderId      String        @db.Uuid
+  txnId        String        @unique
+  method       PaymentMethod @default(PAYU)
+  providerRef  String?
+  reference    String?       // customer-submitted UTR / bank reference for offline payments
+  paidOn       DateTime?
+  payerNote    String?
+  reviewedBy   String?       @db.Uuid
+  reviewedAt   DateTime?
+  rejectReason String?
+  amount       Decimal       @db.Decimal(12, 2)
+  currency     String        @default("INR")
+  status       PaymentStatus @default(INITIATED)
+  rawResponse  Json?
+  createdAt    DateTime      @default(now())
+  verifiedAt   DateTime?
+  order        Order         @relation(fields: [orderId], references: [id])
+  refunds      Refund[]
+
+  @@unique([method, reference])
+  @@index([orderId])
+  @@index([status, method])
+}
+
+model PaymentWebhookEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  eventKey   String   @unique
+  txnId      String?
+  payload    Json
+  valid      Boolean
+  receivedAt DateTime @default(now())
+}
+
+model Invoice {
+  id        String   @id @default(uuid()) @db.Uuid
+  number    String   @unique
+  orderId   String   @unique @db.Uuid
+  total     Decimal  @db.Decimal(12, 2)
+  // Tax snapshot taken at issue time so later config changes never alter an issued invoice. Prices are treated as tax-inclusive.
+  taxRatePct   Decimal @default(0) @db.Decimal(5, 2)
+  taxableValue Decimal? @db.Decimal(12, 2)
+  taxAmount    Decimal @default(0) @db.Decimal(12, 2)
+  sellerTaxId  String?
+  issuedAt  DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id])
+}
+
+/// One counter row per Indian financial year (April to March). Incremented inside the settlement transaction, so a rolled-back payment leaves no gap.
+model InvoiceSequence {
+  fy   String @id
+  last Int    @default(0)
+}
+
+model Refund {
+  id          String       @id @default(uuid()) @db.Uuid
+  orderId     String       @db.Uuid
+  amount      Decimal      @db.Decimal(12, 2)
+  reason      String
+  status      RefundStatus @default(REQUESTED)
+  requestedBy String       @db.Uuid
+  paymentId   String?      @db.Uuid
+  reference   String?
+  failureReason String?
+  processedBy String?      @db.Uuid
+  processedAt DateTime?
+  createdAt   DateTime     @default(now())
+  order       Order        @relation(fields: [orderId], references: [id])
+  payment     Payment?     @relation(fields: [paymentId], references: [id])
+}
+
+// ───────── Leads ─────────
+model Lead {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String
+  email       String
+  phone       String?
+  childGrade  String?
+  message     String?
+  status      LeadStatus @default(NEW)
+  consent     Boolean
+  consentAt   DateTime
+  sourcePage  String?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  recaptchaScore Float?
+  createdAt   DateTime   @default(now())
+  demo        DemoBooking?
+  activities  LeadActivity[]
+
+  @@index([email])
+  @@index([status, createdAt])
+}
+
+model DemoBooking {
+  id        String   @id @default(uuid()) @db.Uuid
+  leadId    String   @unique @db.Uuid
+  courseId  String?  @db.Uuid
+  preferredAt DateTime?
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+model LeadActivity {
+  id        String   @id @default(uuid()) @db.Uuid
+  leadId    String   @db.Uuid
+  note      String
+  actorId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+// ───────── CMS ─────────
+model CmsPage {
+  id             String        @id @default(uuid()) @db.Uuid
+  slug           String        @unique
+  title          String
+  blocks         Json          @default("[]")
+  status         PublishStatus @default(DRAFT)
+  publishAt      DateTime?
+  seoTitle       String?
+  seoDescription String?
+  canonicalUrl   String?
+  ogImageId      String?       @db.Uuid
+  noIndex        Boolean       @default(false)
+  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime      @default(now())
+  revisions      CmsPageRevision[]
+}
+
+model CmsPageRevision {
+  id        String   @id @default(uuid()) @db.Uuid
+  pageId    String   @db.Uuid
+  title     String
+  blocks    Json
+  authorId  String   @db.Uuid
+  createdAt DateTime @default(now())
+  page      CmsPage  @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, createdAt])
+}
+
+model BlogPost {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  title       String
+  excerpt     String
+  body        String
+  category    String?
+  tags        String[]
+  authorName  String
+  status      PublishStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([status, publishedAt])
+}
+
+model Event {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  title       String
+  summary     String
+  startsAt    DateTime
+  timezone    String        @default("Asia/Kolkata")
+  status      PublishStatus @default(DRAFT)
+
+  @@index([status, startsAt])
+}
+
+model Testimonial {
+  id            String  @id @default(uuid()) @db.Uuid
+  quote         String
+  parentName    String
+  consentGiven  Boolean @default(false)
+  published     Boolean @default(false)
+}
+
+model Faq {
+  id        String  @id @default(uuid()) @db.Uuid
+  question  String
+  answer    String
+  position  Int     @default(0)
+  published Boolean @default(true)
+}
+
+model Redirect {
+  id       String @id @default(uuid()) @db.Uuid
+  fromPath String @unique
+  toPath   String
+  permanent Boolean @default(true)
+}
+
+model NavigationItem {
+  id       String  @id @default(uuid()) @db.Uuid
+  menu     String
+  label    String
+  href     String
+  position Int     @default(0)
+
+  @@index([menu, position])
+}
+
+model MediaAsset {
+  id          String         @id @default(uuid()) @db.Uuid
+  storageKey  String         @unique
+  filename    String
+  mimeType    String
+  sizeBytes   Int
+  checksum    String?
+  altText     String?
+  visibility  FileVisibility @default(PRIVATE)
+  uploadStatus UploadStatus  @default(PENDING)
+  ownerId     String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  lessons     Lesson[]
+  submissionFiles SubmissionFile[]
+}
+
+model SiteSetting {
+  key   String @id
+  value Json
+}
+
+// ───────── Consent, analytics, audit, notifications ─────────
+model ConsentPolicyVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  version   String   @unique
+  createdAt DateTime @default(now())
+}
+
+model CookieConsent {
+  id            String   @id @default(uuid()) @db.Uuid
+  visitorId     String
+  policyVersion String
+  analytics     Boolean
+  marketing     Boolean
+  functional    Boolean
+  createdAt     DateTime @default(now())
+
+  @@index([visitorId, createdAt])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  visitorId String?
+  path      String?
+  props     Json?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entity     String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([actorId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  kind      String    @default("general")
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}

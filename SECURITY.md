@@ -1,0 +1,5 @@
+# Security notes
+
+Implemented: Argon2id hashing; random session tokens stored only as SHA-256 hashes; HttpOnly/SameSite=Lax (Secure in production) cookies; session revocation on suspension; per-IP and per-account login limits; same-origin check on mutations; Zod validation on every endpoint; Prisma parameterised queries; sanitized rich text and typed CMS blocks; safe-href filter; private/no-store headers on portals; HSTS, nosniff, frame deny; webhook hash verification and idempotency; payment responses stored with hash/card fields redacted; analytics props stripped of personal fields; audit log for logins, role/status changes, grades, publishing.
+
+Known gaps (do before launch): Content-Security-Policy; Redis rate limiting; password reset and invitations; email verification; file-upload pipeline (type sniffing, malware scan, signed URLs); automated authorization/IDOR tests against a real database; dependency scanning in CI; backup/restore drills; legal review of consent, privacy and children's data handling (India DPDP Act and any other applicable law). Nothing here is a claim of legal compliance.
